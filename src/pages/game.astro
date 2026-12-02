@@ -1,0 +1,1074 @@
+---
+import InteractionModal from '../components/InteractionModal.astro';
+import PauseMenu from '../components/PauseMenu.astro';
+import VictoryModal from '../components/VictoryModal.astro';
+import FailureModal from '../components/FailureModal.astro';
+import DebugPanel from '../components/DebugPanel.astro';
+import '../styles/global.css';
+import '../styles/themes.css';
+import '../styles/game.css';
+import '../styles/hud.css';
+import '../styles/animations.css';
+---
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>QUANTUM MAZE</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <script is:inline>
+    try {
+      var t = localStorage.getItem('qm_theme');
+      if (t) document.documentElement.dataset.theme = t;
+    } catch (e) {}
+    // Touch devices get on-screen controls; set before first paint to avoid a layout jump.
+    if (window.matchMedia && matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('touch');
+  </script>
+</head>
+<body class="game-page">
+  <div class="game-shell">
+    <!-- Top bar: identity, objective, vitals. Wraps to two rows on narrow frames. -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a href="/levels" class="topbar-back" title="Back to sectors" aria-label="Back to sectors">‹</a>
+        <div class="topbar-id">
+          <div class="topbar-sector">SECTOR <span id="hudLevelNumber">01</span></div>
+          <div class="topbar-title" id="hudLevelTitle">Superposition</div>
+        </div>
+      </div>
+
+      <div class="topbar-objective">
+        <span class="topbar-objective-tag">OBJECTIVE</span>
+        <span id="objectiveText">Reach the quantum checkpoint.</span>
+      </div>
+
+      <div class="topbar-right">
+        <div class="vital vital-time"><span class="vital-k">TIME</span><span class="vital-v" id="hudTime">00:00.0</span></div>
+        <div class="vital vital-moves"><span class="vital-k">MOVES</span><span class="vital-v" id="hudMoveCount">0</span></div>
+        <div class="vital vital-energy">
+          <span class="vital-k">ENERGY</span>
+          <span class="energy-track"><span class="energy-fill" id="hudEnergyFill" style="width:100%"></span></span>
+          <span class="vital-v" id="hudEnergyValue">100</span>
+        </div>
+        <button id="btnFullscreen" class="icon-btn" title="Fullscreen (F)" aria-label="Toggle fullscreen" hidden><svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg></button>
+        <button id="btnPause" class="icon-btn" title="Pause (Esc)" aria-label="Pause"><svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false"><rect x="6" y="5" width="4" height="14" fill="currentColor"/><rect x="14" y="5" width="4" height="14" fill="currentColor"/></svg></button>
+      </div>
+    </header>
+
+    <!-- Full-width maze. Quantum controls are below the board, not in a sidebar. -->
+    <main class="play">
+      <div class="board-area" id="boardArea">
+        <canvas id="gameCanvas" aria-label="Maze board"></canvas>
+        <button id="btnScrollToCircuit" class="scroll-circuit-btn scroll-circuit-overlay" type="button" aria-label="Scroll down to circuit flow">↓ Gate controls</button>
+        <div id="gameToast" class="message-toast toast-info" style="display:none;">Ready.</div>
+        <button id="rotateHint" class="rotate-hint" type="button">Rotate for a bigger maze</button>
+        <!-- On-screen D-pad (touch devices). Hold a direction to keep walking. -->
+        <section class="dpad" id="dpad" aria-label="Movement controls">
+          <button class="dpad-btn dpad-up" data-dir="UP" aria-label="Up"><svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" transform="rotate(0 12 12)"/></svg></button>
+          <button class="dpad-btn dpad-left" data-dir="LEFT" aria-label="Left"><svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" transform="rotate(-90 12 12)"/></svg></button>
+          <button class="dpad-btn dpad-mid" id="dpadAction" aria-label="Open terminal">E</button>
+          <button class="dpad-btn dpad-right" data-dir="RIGHT" aria-label="Right"><svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" transform="rotate(90 12 12)"/></svg></button>
+          <button class="dpad-btn dpad-down" data-dir="DOWN" aria-label="Down"><svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" transform="rotate(180 12 12)"/></svg></button>
+        </section>
+      </div>
+    </main>
+
+    <section class="game-console" id="qpanel" aria-label="Quantum controls and exit status">
+
+        <section class="qpanel-readout">
+          <div class="qpanel-exit">
+            <span class="qpanel-exit-k">EXIT</span>
+            <span class="qpanel-exit-v" id="hudExitProb">50%</span>
+            <span class="quantum-badge badge-amber" id="hudExitStatus">LOCKED</span>
+          </div>
+          <div class="qbar">
+            <div class="qbar-head">
+              <span id="qTargetLabel">q0 → |1⟩</span>
+              <span id="qTargetPct">50%</span>
+            </div>
+            <div class="qbar-track"><div class="qbar-fill" id="qTargetFill" style="width:50%"></div></div>
+            <div class="qbar-sub" id="quantumStatusLine">Superposition</div>
+          </div>
+        </section>
+
+        <section class="qpanel-gates">
+          <div class="gate-section-heading"><span class="qpanel-k">AVAILABLE GATES</span><span class="gate-section-help">Reach a checkpoint, apply a gate below, then return to the maze</span></div>
+          <div class="gate-row" id="gateRow"></div>
+          <div class="qpanel-foot">
+            <span id="measRow">Measurements 0/3</span>
+            <span id="terminalHint">Reach checkpoint to unlock</span>
+          </div>
+          <button id="btnOpenTerminalDirect" class="btn-quantum qpanel-open" disabled>OPEN TERMINAL</button>
+        </section>
+
+        <aside class="next-action-card" aria-labelledby="nextActionTitle">
+          <div class="qpanel-k">QUICK GUIDE</div>
+          <h3 id="nextActionTitle">What to do next</h3>
+          <p id="nextActionText">Reach the checkpoint to activate the terminal.</p>
+          <div class="next-action-hint" id="nextActionHint">Explore the available gates and watch how the quantum state changes.</div>
+          <div class="optional-hints">
+            <button id="btnRevealHint" class="btn-quantum-secondary" type="button">Need a hint?</button>
+            <p id="optionalHintText" class="optional-hint-text" hidden aria-live="polite"></p>
+          </div>
+        </aside>
+
+
+
+        <footer class="qpanel-bar">
+          <details class="theme-menu">
+            <summary>Theme <span aria-hidden="true">⌄</span></summary>
+            <div class="theme-dock" role="group" aria-label="Choose a colour theme">
+              <button class="theme-swatch" data-theme-btn="superposition" title="Superposition" aria-label="Superposition theme"></button>
+              <button class="theme-swatch" data-theme-btn="entangled" title="Entangled" aria-label="Entangled theme"></button>
+              <button class="theme-swatch" data-theme-btn="collapse" title="Collapse" aria-label="Collapse theme"></button>
+              <button class="theme-swatch" data-theme-btn="phase" title="Phase" aria-label="Phase theme"></button>
+              <button class="theme-swatch" data-theme-btn="ground" title="Ground State" aria-label="Ground State theme"></button>
+            </div>
+          </details>
+          <button id="btnHelp" class="icon-btn" title="Help (H)" aria-label="Help">?</button>
+        </footer>
+    </section>
+
+    <section class="circuit-learning-area" aria-labelledby="circuitLearningTitle">
+      <div class="circuit-learning-heading">
+        <div>
+          <p class="qpanel-k">QUANTUM LEARNING PANEL</p>
+          <h2 id="circuitLearningTitle">Circuit flow &amp; state changes</h2>
+          <p>Reach a terminal in the maze, scroll down to apply gates, then return to the maze and reach the exit.</p>
+        </div>
+        <span class="circuit-flow-tag">LIVE · UPDATES AFTER EACH OPERATION</span>
+      </div>
+              <details class="quantum-explorer" id="quantumExplorer" open>
+          <summary>
+            <span><span class="qpanel-k">STATE EXPLORER</span><strong>Quantum state details</strong><small class="explorer-summary-note">See what each gate changes</small></span>
+            <span class="explorer-toggle" aria-hidden="true">+</span>
+          </summary>
+          <div class="explorer-body">
+            <div class="state-explanation" aria-live="polite">
+              <span class="explanation-kicker" id="stateActionTitle">INITIAL STATE</span>
+              <p id="stateActionExplanation">The register starts in |0…0⟩. Apply a gate to see how its amplitudes change.</p>
+            </div>
+            <div class="explorer-section">
+              <div class="explorer-section-head"><strong>Each qubit</strong><span>measurement chances</span></div>
+              <div id="explorerQubits" class="explorer-qubits"><p class="explorer-empty">Preparing qubits…</p></div>
+            </div>
+            <details class="explorer-subsection timeline-section" open>
+              <summary><span><strong>Circuit timeline</strong><small>See the state and probabilities after each gate</small></span><span class="subsection-chevron" aria-hidden="true">+</span></summary>
+              <div class="explorer-subsection-body">
+              <div class="explorer-section-head"><strong>Initial state</strong><span>Gates you apply appear in Your operations</span></div>
+              <div id="explorerPreparation" class="explorer-circuit"><span class="circuit-empty">No preparation gates</span></div>
+              <div class="explorer-section-head"><strong>Your operations</strong><span id="explorerGateCount">0 player operations</span></div>
+              <div id="explorerCircuit" class="explorer-circuit"><span class="circuit-empty">No operations yet — apply a gate at a terminal</span></div>
+              <div id="explorerTimeline" class="explorer-timeline"><p class="explorer-empty">Apply a gate to record the before-and-after state.</p></div>
+              </div>
+            </details>
+          </div>
+        </details>
+    </section>
+    <div id="helpOverlay" class="help-overlay" style="display:none;">
+      <div class="help-card">
+        <div class="help-head">
+          <span class="panel-title">How this sector works</span>
+          <button id="btnCloseHelp" class="btn-quantum-secondary" style="padding:2px 10px;" aria-label="Close help"><svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg></button>
+        </div>
+        <p class="help-controls">
+          <b>Keyboard:</b> move WASD / arrows · terminal E · pause Esc · help H · fullscreen F<br />
+          <b>Mouse / touch:</b> tap a square to step toward it, swipe, or use the D-pad
+        </p>
+        <p class="help-controls">Every step drains energy and reshuffles the maze. The exit readout shows the simulator’s current probability and the portal opens when the objective is met.</p>
+        <p class="help-k">Objective</p>
+        <p id="helpObjective" class="help-t"></p>
+        <p class="help-k">The idea</p>
+        <p id="helpConcept" class="help-t"></p>
+        <p class="help-k">Hint</p>
+        <p id="helpHint" class="help-t"></p>
+      </div>
+    </div>
+
+    <InteractionModal />
+    <PauseMenu />
+    <VictoryModal />
+    <FailureModal />
+    <DebugPanel />
+  </div>
+
+  <script>
+    import { GameEngine } from '../lib/game/gameEngine';
+    import { MazeRenderer } from '../lib/game/renderer';
+    import { LEVELS } from '../data/levels';
+
+    const THEMES = ['superposition', 'entangled', 'collapse', 'phase', 'ground'];
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      const urlParams = new URLSearchParams(window.location.search);
+      const levelId = urlParams.get('level') || 'level-01';
+
+      const canvas = document.getElementById('gameCanvas') as HTMLCanvasElement;
+      if (!canvas) return;
+      const renderer = new MazeRenderer(canvas);
+
+      const $ = (id: string) => document.getElementById(id);
+      const hudLevelNumber = $('hudLevelNumber');
+      const hudLevelTitle = $('hudLevelTitle');
+      const hudTime = $('hudTime');
+      const hudMoveCount = $('hudMoveCount');
+      const hudMeasurementCount = $('hudMeasurementCount');
+      const hudQuantumStatus = $('hudQuantumStatus');
+      const hudEnergyFill = $('hudEnergyFill');
+      const hudEnergyValue = $('hudEnergyValue');
+      const objectiveText = $('objectiveText');
+      const hudExitProb = $('hudExitProb');
+      const hudExitStatus = $('hudExitStatus');
+      const qTargetLabel = $('qTargetLabel');
+      const qTargetPct = $('qTargetPct');
+      const qTargetFill = $('qTargetFill');
+      const quantumStatusLine = $('quantumStatusLine');
+      const gateRow = $('gateRow');
+      const measRow = $('measRow');
+      const terminalHint = $('terminalHint');
+      const btnOpenTerminalDirect = $('btnOpenTerminalDirect') as HTMLButtonElement;
+      const gameToast = $('gameToast');
+      const explorerQubits = $('explorerQubits');
+      const explorerBasis = $('explorerBasis');
+      const explorerCircuit = $('explorerCircuit');
+      const explorerPreparation = $('explorerPreparation');
+      const explorerGateCount = $('explorerGateCount');
+      const explorerTimeline = $('explorerTimeline');
+      const blochVector = $('blochVector') as SVGLineElement | null;
+      const blochTip = $('blochTip') as SVGCircleElement | null;
+      const blochCoordinates = $('blochCoordinates');
+      const blochStateLabel = $('blochStateLabel');
+      const blochExplanation = $('blochExplanation');
+      const blochQubitSelect = $('blochQubitSelect') as HTMLSelectElement | null;
+      const quantumTimeline: Array<{label: string; before: string; after: string; beforeAmplitudes: string; afterAmplitudes: string; note: string}> = [];
+      const stateActionTitle = $('stateActionTitle');
+      const stateActionExplanation = $('stateActionExplanation');
+      let lastQuantumAction = { title: 'INITIAL STATE', explanation: 'The register starts in |0…0⟩. Apply a gate to see how its amplitudes change.' };
+
+      const interactionModal = $('interactionModal');
+      const btnCloseInteractModal = $('btnCloseInteractModal');
+      const btnCancelInteract = $('btnCancelInteract');
+      const btnExecuteGate = $('btnExecuteGate');
+      const selectTargetQubit = $('selectTargetQubit') as HTMLSelectElement;
+      const selectControlQubit = $('selectControlQubit') as HTMLSelectElement;
+      const controlQubitGroup = $('controlQubitGroup');
+      const modalGateGrid = $('modalGateGrid');
+      const selectedGateName = $('selectedGateName');
+      const selectedGateCost = $('selectedGateCost');
+      const selectedGateDesc = $('selectedGateDesc');
+
+      const pauseMenuModal = $('pauseMenuModal');
+      const btnPause = $('btnPause');
+      const btnResume = $('btnResume');
+      const btnRestartLevel = $('btnRestartLevel');
+
+      const victoryModal = $('victoryModal');
+      const victoryTotalScore = $('victoryTotalScore');
+      const victoryTime = $('victoryTime');
+      const victoryTimeBonus = $('victoryTimeBonus');
+      const victoryGatesUsed = $('victoryGatesUsed');
+      const victoryEfficiency = $('victoryEfficiency');
+      const victoryProbability = $('victoryProbability');
+      const victoryEnergy = $('victoryEnergy');
+      const victoryStarsContainer = $('victoryStarsContainer');
+      const btnNextLevel = $('btnNextLevel');
+      const btnReplayLevel = $('btnReplayLevel');
+
+      const failureModal = $('failureModal');
+      const failureReasonText = $('failureReasonText');
+      const btnRetryLevel = $('btnRetryLevel');
+
+      const debugPanel = $('debugPanel');
+      const btnCloseDebug = $('btnCloseDebug');
+      const debugSessionId = $('debugSessionId');
+      const debugPlayerPos = $('debugPlayerPos');
+      const debugEnergy = $('debugEnergy');
+      const debugMeasurements = $('debugMeasurements');
+      const debugExitUnlocked = $('debugExitUnlocked');
+      const debugExitReason = $('debugExitReason');
+      const btnDebugAddEnergy = $('btnDebugAddEnergy');
+      const btnDebugUnlockExit = $('btnDebugUnlockExit');
+
+      const btnHelp = $('btnHelp');
+      const btnCloseHelp = $('btnCloseHelp');
+      const helpOverlay = $('helpOverlay');
+      const helpObjective = $('helpObjective');
+      const helpConcept = $('helpConcept');
+      const helpHint = $('helpHint');
+
+      const boardArea = $('boardArea');
+      const btnScrollToCircuit = $('btnScrollToCircuit');
+      const quantumControlsPanel = $('qpanel');
+      const btnFullscreen = $('btnFullscreen') as HTMLButtonElement;
+      const dpadAction = $('dpadAction');
+      const rotateHint = $('rotateHint');
+      const btnRevealHint = $('btnRevealHint');
+      const optionalHintText = $('optionalHintText');
+      let revealedHintCount = 0;
+      let activeHintLevelId = '';
+
+      const progressiveHints: Record<string, string[]> = {
+        'level-01': ['Which gate creates a superposition from |0⟩?', 'Try H on q0, then inspect the probabilities.'],
+        'level-02': ['Think of the quantum version of a NOT operation.', 'The X gate swaps |0⟩ and |1⟩. Apply it to q0.'],
+        'level-03': ['Before measuring, create a state with more than one possible outcome.', 'H creates a 50/50 superposition. Measurement then samples an outcome.', 'If the result is |0⟩, a gate must change the collapsed state before another measurement can produce |1⟩.'],
+        'level-05': ['A Bell pair needs a superposed control qubit first.', 'Use H on q0, then a controlled-NOT with q0 as control and q1 as target.', 'The target state should contain |00⟩ and |11⟩ at 50% each.'],
+        'level-06': ['Start with a superposition, then consider how a phase change could matter.', 'Z changes the relative phase without changing the immediate 50/50 probabilities.', 'A final H can make the amplitudes interfere. Compare the final probabilities.'],
+        'level-08': ['Begin by creating a superposition on one qubit.', 'Use the first qubit as the control to entangle it with both other qubits.', 'A phase change can alter later interference even when probabilities do not change immediately.', 'Apply a final transformation to each qubit and compare the distribution with the objective.']
+      };
+      function renderOptionalHint() {
+        const hints = progressiveHints[engine.currentLevel.id] || ['Inspect the circuit timeline and compare the state before and after each gate.'];
+        if (!optionalHintText || !btnRevealHint) return;
+        const count = Math.min(revealedHintCount, hints.length);
+        optionalHintText.hidden = count === 0;
+        optionalHintText.textContent = count ? `Hint ${count} of ${hints.length}: ${hints[count - 1]}` : '';
+        btnRevealHint.textContent = count >= hints.length ? 'Hide hints' : count === 0 ? 'Need a hint?' : 'Reveal next hint';
+      }
+      const isTouch = () => document.documentElement.classList.contains('touch');
+
+      let selectedModalGate = 'H';
+      let toastTimeout: number | null = null;
+
+      function showToast(msg: string, type: 'info' | 'success' | 'warning' | 'error' = 'info') {
+        if (!gameToast) return;
+        gameToast.textContent = msg;
+        gameToast.className = `message-toast toast-${type}`;
+        gameToast.style.display = 'block';
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = window.setTimeout(() => { gameToast.style.display = 'none'; }, 2800);
+      }
+
+      // ---- Theme switcher ----
+      function applyTheme(name: string) {
+        if (!THEMES.includes(name)) name = 'superposition';
+        document.documentElement.dataset.theme = name;
+        try { localStorage.setItem('qm_theme', name); } catch (e) {}
+        document.querySelectorAll('[data-theme-btn]').forEach((b) => {
+          b.classList.toggle('active', (b as HTMLElement).dataset.themeBtn === name);
+        });
+        renderer.refreshPalette();
+      }
+      document.querySelectorAll('[data-theme-btn]').forEach((b) => {
+        b.addEventListener('click', () => applyTheme((b as HTMLElement).dataset.themeBtn || 'superposition'));
+      });
+      applyTheme(document.documentElement.dataset.theme || 'superposition');
+
+      const engine = new GameEngine({
+        onStateUpdate: (eng) => updateUI(eng),
+        onWallTransition: () => {},
+        onVictory: (report) => {
+          if (!victoryModal) return;
+          victoryModal.style.display = 'flex';
+          if (victoryTotalScore) victoryTotalScore.textContent = report.totalScore.toString();
+          if (victoryTime) victoryTime.textContent = fmtTime(report.elapsedTime);
+          if (victoryTimeBonus) victoryTimeBonus.textContent = `+${report.timeBonus}`;
+          if (victoryGatesUsed) victoryGatesUsed.textContent = report.gatesUsed.toString();
+          if (victoryEfficiency) victoryEfficiency.textContent = `+${report.quantumEfficiency}`;
+          if (victoryProbability) victoryProbability.textContent = `${Math.round(report.finalProbability * 100)}%`;
+          if (victoryEnergy) victoryEnergy.textContent = `${report.energyRemaining} QE`;
+          if (victoryStarsContainer) {
+            victoryStarsContainer.innerHTML = [1, 2, 3]
+              .map((s) => `<span style="color:${s <= report.stars ? 'var(--warn)' : 'var(--border-strong)'}"><svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2.5l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17.4l-6.1 3.5 1.5-6.8-5.2-4.6 6.9-.7z"/></svg></span>`)
+              .join('');
+          }
+        },
+        onFailure: (reason) => {
+          if (!failureModal) return;
+          failureModal.style.display = 'flex';
+          if (failureReasonText) failureReasonText.textContent = reason;
+        },
+        onInteractPrompt: () => updateUI(engine),
+        onMessage: (msg, type) => showToast(msg, type),
+      });
+
+      function fmtTime(s: number) {
+        const m = Math.floor(s / 60);
+        return `${m.toString().padStart(2, '0')}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+      }
+
+      function complexAmplitude(re: number, im: number) {
+        const r = Math.abs(re) < 0.0005 ? 0 : re;
+        const i = Math.abs(im) < 0.0005 ? 0 : im;
+        if (i === 0) return r.toFixed(2);
+        if (r === 0) return `${i.toFixed(2)}i`;
+        return `${r.toFixed(2)} ${i < 0 ? '−' : '+'} ${Math.abs(i).toFixed(2)}i`;
+      }
+
+      function explainGate(gate: string, target: number, control: number, outcome?: number) {
+        const g = gate.toUpperCase();
+        if (g === 'H') return { title: `H GATE · q${target}`, explanation: 'Hadamard mixes the |0⟩ and |1⟩ amplitudes. From |0⟩ it creates an equal superposition; from other states, the two amplitudes can reinforce or cancel.' };
+        if (g === 'X') return { title: `X GATE · q${target}`, explanation: 'Pauli-X swaps the |0⟩ and |1⟩ components, like a NOT operation. It flips a basis state and exchanges the two probabilities.' };
+        if (g === 'Z') return { title: `Z GATE · q${target}`, explanation: 'Pauli-Z changes the sign (phase) of the |1⟩ component. It does not change this qubit’s immediate measurement probabilities, but a later Hadamard can turn that phase difference into interference.' };
+        if (g === 'CNOT' || g === 'CX') return { title: `CNOT · q${control} → q${target}`, explanation: `CNOT flips target q${target} only in the part of the state where control q${control} is |1⟩. If the control is in superposition, this conditional action can entangle the qubits.` };
+        if (g === 'M') return { title: `MEASUREMENT · q${target} → |${outcome ?? '?'}⟩`, explanation: `The simulator sampled outcome |${outcome ?? '?'}⟩ using the Born rule, then removed incompatible state components and renormalized the remainder. Measuring that qubit again immediately gives the same result unless a gate changes it.` };
+        return { title: `${g} GATE · q${target}`, explanation: 'This unitary operation changes the quantum state. Compare the amplitudes and phases below to see the resulting change.' };
+      }
+
+      function renderQuantumExplorer(eng: GameEngine) {
+        const info = eng.stateInfo;
+        if (!info) return;
+        if (stateActionTitle) stateActionTitle.textContent = lastQuantumAction.title;
+        if (stateActionExplanation) stateActionExplanation.textContent = lastQuantumAction.explanation;
+
+        if (explorerQubits) {
+          explorerQubits.innerHTML = info.qubit_probabilities.map((q) => {
+            const p0 = Math.max(0, Math.min(100, q.p0 * 100));
+            const p1 = Math.max(0, Math.min(100, q.p1 * 100));
+            const status = q.collapsed_state !== null ? `Measured: |${q.collapsed_state}⟩` : q.is_entangled ? 'Entangled' : 'Unmeasured';
+            return `<div class="explorer-qubit">
+              <div class="explorer-qubit-head"><strong>q${q.qubit}</strong><span>${status}</span></div>
+              <div class="explorer-prob-track" role="img" aria-label="q${q.qubit}: ${p0.toFixed(1)} percent chance of zero, ${p1.toFixed(1)} percent chance of one"><span class="prob-zero" style="width:${p0}%"></span><span class="prob-one" style="width:${p1}%"></span></div>
+              <div class="explorer-prob-labels"><span>|0⟩ ${p0.toFixed(1)}%</span><span>|1⟩ ${p1.toFixed(1)}%</span></div>
+            </div>`;
+          }).join('');
+        }
+
+        if (blochQubitSelect && blochQubitSelect.options.length !== info.num_qubits) {
+          const previous = Math.min(Number(blochQubitSelect.value || 0), info.num_qubits - 1);
+          blochQubitSelect.innerHTML = Array.from({ length: info.num_qubits }, (_, q) => `<option value="${q}">q${q}</option>`).join('');
+          blochQubitSelect.value = String(previous);
+        }
+        const selectedQubitIndex = Math.max(0, Math.min(info.num_qubits - 1, Number(blochQubitSelect?.value || 0)));
+        const selectedQubit = info.qubit_probabilities[selectedQubitIndex];
+        if (selectedQubit) {
+          const bx = selectedQubit.bloch_x;
+          const by = selectedQubit.bloch_y;
+          const bz = selectedQubit.bloch_z;
+          // A simple oblique projection of the Bloch vector onto the SVG sphere.
+          const tipX = 82 + bx * 43 + by * 19;
+          const tipY = 78 - bz * 43 - by * 12;
+          if (blochVector) { blochVector.setAttribute('x2', tipX.toFixed(2)); blochVector.setAttribute('y2', tipY.toFixed(2)); }
+          if (blochTip) { blochTip.setAttribute('cx', tipX.toFixed(2)); blochTip.setAttribute('cy', tipY.toFixed(2)); }
+          if (blochCoordinates) blochCoordinates.textContent = `x ${bx.toFixed(2)} · y ${by.toFixed(2)} · z ${bz.toFixed(2)}`;
+          if (blochStateLabel) blochStateLabel.textContent = selectedQubit.is_entangled ? 'Mixed reduced state' : selectedQubit.collapsed_state !== null ? `|${selectedQubit.collapsed_state}⟩` : `q${selectedQubitIndex} · ${Math.round(selectedQubit.p1 * 100)}% |1⟩`;
+          if (blochExplanation) blochExplanation.textContent = selectedQubit.is_entangled ? `q${selectedQubitIndex} is entangled with another qubit, so its reduced state is mixed and the Bloch vector lies inside the sphere.` : `The vector shows q${selectedQubitIndex}: north is |0⟩, south is |1⟩, and its direction includes phase.`;
+        }
+
+        if (explorerBasis) {
+          const visible = [...info.basis_states]
+            .filter((b) => b.probability > 0.0001)
+            .sort((a, b) => b.probability - a.probability)
+            .slice(0, 8);
+          const omitted = info.basis_states.filter((b) => b.probability > 0.0001).length - visible.length;
+          explorerBasis.innerHTML = visible.length ? visible.map((b) => {
+            const pct = Math.max(0, Math.min(100, b.probability * 100));
+            const phase = b.probability < 0.000001 ? '— (undefined)' : `${Math.round(b.phase_degrees)}°`;
+            return `<div class="basis-row" title="Amplitude ${complexAmplitude(b.amplitude_real, b.amplitude_imag)}; phase ${phase}">
+              <span class="basis-ket">|${b.binary}⟩</span>
+              <span class="basis-amp">${complexAmplitude(b.amplitude_real, b.amplitude_imag)}</span>
+              <span class="basis-prob-track"><span style="width:${pct}%"></span></span>
+              <span class="basis-pct">${pct.toFixed(1)}%</span>
+              <span class="basis-phase">φ ${phase}</span>
+            </div>`;
+          }).join('') + (omitted > 0 ? `<p class="explorer-note">${omitted} lower-probability basis states hidden.</p>` : '') : '<p class="explorer-empty">No populated basis states.</p>';
+        }
+
+        const formatCircuitEntry = (entry: any, index: number, prefix: string) => {
+          const gate = String(entry.gate).toUpperCase();
+          const label = gate === 'CNOT' || gate === 'CX' ? `CX q${entry.control}→q${entry.target}` : gate === 'M' ? `M q${entry.target}` : `${gate} q${entry.target}`;
+          return `<span class="circuit-step ${index === 0 && prefix === 'prep' ? 'preparation-step' : ''} ${index === (prefix === 'player' ? eng.playerOperations.length - 1 : -1) ? 'latest' : ''}" title="${prefix === 'prep' ? 'Starting preparation' : `Player operation ${index + 1}`}"><small>${prefix === 'prep' ? 'START' : index + 1}</small>${label}</span>`;
+        };
+        if (explorerPreparation) {
+          const entries = eng.currentLevel.initialGates;
+          explorerPreparation.innerHTML = entries.length
+            ? entries.map((entry, index) => formatCircuitEntry(entry, index, 'prep')).join('')
+            : '<span class="circuit-empty">Starts in |0…0⟩ — no preparation gates</span>';
+        }
+        if (explorerCircuit) {
+          const entries = eng.playerOperations.slice(-10);
+          explorerCircuit.innerHTML = entries.length
+            ? entries.map((entry, index) => formatCircuitEntry(entry, Math.max(0, eng.playerOperations.length - entries.length + index), 'player')).join('')
+            : '<span class="circuit-empty">No operations yet — apply a gate at a terminal</span>';
+          if (explorerGateCount) explorerGateCount.textContent = `${eng.playerOperations.length} player operation${eng.playerOperations.length === 1 ? '' : 's'}`;
+        }
+        if (explorerTimeline) {
+          const items = quantumTimeline.slice(-8);
+          explorerTimeline.innerHTML = items.length ? items.map((item, i) => `<article class="timeline-item ${i === items.length - 1 ? 'latest' : ''}"><div class="timeline-title">${item.label}</div><div class="timeline-states"><span><small>BEFORE</small>${item.before}</span><span class="timeline-arrow" aria-hidden="true">→</span><span><small>AFTER</small>${item.after}</span></div></article>`).join('') : '<p class="explorer-empty">Apply a gate to record the before-and-after state.</p>';
+        }
+      }
+
+      blochQubitSelect?.addEventListener('change', () => renderQuantumExplorer(engine));
+
+      function updateUI(eng: GameEngine) {
+        const lvl = eng.currentLevel;
+        if (hudLevelNumber) hudLevelNumber.textContent = lvl.levelNumber.toString().padStart(2, '0');
+        if (hudLevelTitle) hudLevelTitle.textContent = lvl.title;
+        if (hudTime) hudTime.textContent = fmtTime(eng.elapsedTime);
+        if (hudMoveCount) hudMoveCount.textContent = eng.movesUsed.toString();
+        if (hudMeasurementCount) hudMeasurementCount.textContent = `${eng.measurementsUsed} / ${lvl.measurementBudget}`;
+
+        const energyPct = Math.max(0, Math.min(100, (eng.energy / lvl.initialEnergy) * 100));
+        if (hudEnergyFill) {
+          hudEnergyFill.style.width = `${energyPct}%`;
+          hudEnergyFill.className = `energy-fill${energyPct < 25 ? ' low' : ''}`;
+        }
+        if (hudEnergyValue) hudEnergyValue.textContent = `${eng.energy}`;
+
+        const allCp = eng.checkpoints.every((c) => c.activated);
+        const nextCp = eng.checkpoints.find((c) => !c.activated);
+        let obj: string;
+        if (!allCp && nextCp) obj = `Reach ${nextCp.label}.`;
+        else if (eng.exitUnlocked) obj = 'Exit portal is OPEN — walk onto it.';
+        else obj = eng.exitValidationReason || 'Open the terminal and solve the quantum objective.';
+        if (objectiveText) objectiveText.textContent = obj;
+        const guideTitle = document.getElementById('nextActionTitle');
+        const guideText = document.getElementById('nextActionText');
+        const guideHint = document.getElementById('nextActionHint');
+        const terminalReady = eng.terminals.some((t) => t.unlocked);
+        const targetQubit = lvl.exitPosition.targetQubit;
+        const targetProb = eng.stateInfo?.qubit_probabilities[targetQubit];
+        if (guideTitle && guideText && guideHint) {
+          if (!allCp && nextCp) {
+            guideTitle.textContent = 'Explore the maze';
+            guideText.textContent = `Find ${nextCp.label} to activate the terminal.`;
+            guideHint.textContent = 'Quantum gates become available when the required terminal is active.';
+          } else if (!terminalReady) {
+            guideTitle.textContent = 'Activate a terminal';
+            guideText.textContent = 'Move to an active terminal and press E, or use Open Terminal below the maze.';
+            guideHint.textContent = 'The objective stays visible; ask for a hint only if you need one.';
+          } else if (eng.exitUnlocked) {
+            guideTitle.textContent = 'Return to the exit';
+            guideText.textContent = 'Your quantum objective is complete. Navigate back through the maze.';
+            guideHint.textContent = 'Avoid extra operations that could change the state before you exit.';
+          } else {
+            guideTitle.textContent = 'Experiment with the circuit';
+            guideText.textContent = 'Choose an available gate, apply it, and observe the state and probabilities below.';
+            guideHint.textContent = 'Try predicting what a gate will do before applying it. Use “Need a hint?” if you get stuck.';
+          }
+        }
+        if (activeHintLevelId !== lvl.id) {
+          activeHintLevelId = lvl.id;
+          revealedHintCount = 0;
+          renderOptionalHint();
+        }
+
+        const probPct = Math.round(eng.exitProbability * 100);
+        if (hudExitProb) hudExitProb.textContent = `${probPct}%`;
+        if (hudExitStatus) {
+          hudExitStatus.textContent = eng.exitUnlocked ? 'OPEN' : 'LOCKED';
+          hudExitStatus.className = `quantum-badge ${eng.exitUnlocked ? 'badge-emerald' : 'badge-amber'}`;
+        }
+
+        const tq = lvl.exitPosition.targetQubit;
+        const reqState = lvl.exitPosition.requiredState;
+        if (qTargetLabel) qTargetLabel.textContent = `q${tq} → |${reqState}⟩`;
+        if (qTargetPct) qTargetPct.textContent = `${probPct}%`;
+        if (qTargetFill) qTargetFill.style.width = `${probPct}%`;
+
+        if (quantumStatusLine) {
+          const qp = eng.stateInfo?.qubit_probabilities[tq];
+          if (!qp) quantumStatusLine.textContent = '';
+          else if (qp.collapsed_state !== null) quantumStatusLine.textContent = `q${tq} collapsed to |${qp.collapsed_state}⟩`;
+          else if (qp.is_entangled) quantumStatusLine.textContent = `q${tq} entangled · ${Math.round(qp.p1 * 100)}% |1⟩`;
+          else quantumStatusLine.textContent = `q${tq} · ${Math.round(qp.p1 * 100)}% chance of |1⟩`;
+          if (hudQuantumStatus) hudQuantumStatus.textContent = !qp ? 'State unavailable' : qp.collapsed_state !== null ? `Collapsed to |${qp.collapsed_state}⟩` : qp.is_entangled ? 'Entangled / mixed locally' : (qp.p0 > 0.0001 && qp.p1 > 0.0001 ? 'Superposition' : 'Basis state');
+        }
+
+        const unlocked = eng.terminals.some((t) => t.unlocked);
+        if (measRow) measRow.textContent = `Measurements ${eng.measurementsUsed}/${lvl.measurementBudget}`;
+        if (terminalHint) {
+          terminalHint.textContent = !unlocked
+            ? 'Reach checkpoint to unlock'
+            : isTouch() ? 'Tap E or OPEN TERMINAL' : 'Press E to open terminal';
+        }
+        if (btnOpenTerminalDirect) btnOpenTerminalDirect.disabled = !unlocked;
+        if (gateRow) {
+          gateRow.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = !unlocked));
+        }
+
+        if (debugSessionId) debugSessionId.textContent = eng.activeSessionId;
+        if (debugPlayerPos) debugPlayerPos.textContent = `(r:${eng.player.r}, c:${eng.player.c})`;
+        if (debugEnergy) debugEnergy.textContent = eng.energy.toString();
+        if (debugMeasurements) debugMeasurements.textContent = `${eng.measurementsUsed}/${lvl.measurementBudget}`;
+        if (debugExitUnlocked) debugExitUnlocked.textContent = eng.exitUnlocked ? 'TRUE' : 'FALSE';
+        if (debugExitReason) debugExitReason.textContent = eng.exitValidationReason;
+        renderQuantumExplorer(eng);
+      }
+
+      function gateCost(g: string) {
+        const G = g.toUpperCase();
+        if (G === 'CNOT' || G === 'CX') return 20;
+        if (G === 'H') return 10;
+        if (G === 'M') return 15;
+        return 5;
+      }
+
+      function availableGates(): string[] {
+        const terminal = engine.activeInteractiveTerminal;
+        if (!terminal?.unlocked) return engine.currentLevel.allowedGates;
+        const levelGates = engine.currentLevel.allowedGates.map((g) => g.toUpperCase());
+        return terminal.allowedGates.filter((g) => levelGates.includes(g.toUpperCase()));
+      }
+
+      // Sector 6 is a guided, ordered circuit puzzle. Enforce the intended
+      // sequence so repeated H gates cannot undo the decoded state after the
+      // player reaches the final step.
+      const reactorCircuitPlan = [
+        { gate: 'H', target: 0, control: null },
+        { gate: 'CNOT', target: 1, control: 0 },
+        { gate: 'CNOT', target: 2, control: 0 },
+        { gate: 'Z', target: 0, control: null },
+        { gate: 'H', target: 0, control: null },
+        { gate: 'H', target: 1, control: null },
+        { gate: 'H', target: 2, control: null },
+      ];
+
+      function expectedReactorOperation() {
+        if (engine.currentLevel.id !== 'level-08') return null;
+        const ops = engine.playerOperations;
+        const step = ops.length;
+        if (step === 0) return reactorCircuitPlan[0];
+        if (step === 1) return { gate: 'CNOT', target: 1, control: 0 }; // either target is accepted at this step
+        if (step === 2) {
+          const firstCnot = ops.find((op) => op.gate === 'CNOT');
+          return { gate: 'CNOT', target: firstCnot?.target === 1 ? 2 : 1, control: 0 };
+        }
+        return reactorCircuitPlan[step] ?? null;
+      }
+
+      function buildGateRow() {
+        if (!gateRow) return;
+        gateRow.innerHTML = '';
+        availableGates().forEach((g) => {
+          const btn = document.createElement('button');
+          btn.className = 'gate-chip';
+          btn.textContent = g === 'CNOT' ? 'CX' : g;
+          btn.title = `${g} · ${gateCost(g)} QE`;
+          btn.disabled = true;
+          btn.addEventListener('click', () => {
+            selectedModalGate = g;
+            openInteractionModal();
+          });
+          gateRow.appendChild(btn);
+        });
+      }
+
+      function openInteractionModal() {
+        if (!interactionModal) return;
+        const n = engine.currentLevel.numQubits;
+        for (const sel of [selectTargetQubit, selectControlQubit]) {
+          if (!sel) continue;
+          sel.innerHTML = '';
+          for (let q = 0; q < n; q++) {
+            const o = document.createElement('option');
+            o.value = q.toString();
+            o.textContent = `q${q}`;
+            sel.appendChild(o);
+          }
+        }
+        if (selectControlQubit && selectControlQubit.options.length > 1) selectControlQubit.value = '0';
+        if (selectTargetQubit && selectTargetQubit.options.length > 1) selectTargetQubit.value = '1';
+
+        const reactorExpected = expectedReactorOperation();
+        if (reactorExpected) {
+          if (selectTargetQubit) selectTargetQubit.value = String(reactorExpected.target);
+          if (selectControlQubit && reactorExpected.control !== null) selectControlQubit.value = String(reactorExpected.control);
+          selectedModalGate = reactorExpected.gate;
+        }
+
+        const allowed = availableGates();
+        // Keep the selected operation valid for the active terminal/sector.
+        // Otherwise a stale selection (e.g. H from the previous sector) could
+        // execute even though the modal only displays CNOT.
+        if (!allowed.includes(selectedModalGate)) selectedModalGate = allowed[0] || 'H';
+        if (modalGateGrid) {
+          modalGateGrid.innerHTML = allowed
+            .map((g) => `
+              <button class="gate-btn modal-gate-select ${g === selectedModalGate ? 'active-glow' : ''}" data-gate="${g}">
+                <span class="gate-glyph">${g === 'CNOT' ? 'CX' : g}</span>
+                <span class="gate-cost">${gateCost(g)} QE</span>
+              </button>`)
+            .join('');
+          modalGateGrid.querySelectorAll('.modal-gate-select').forEach((b) => {
+            b.addEventListener('click', (e) => {
+              const el = e.currentTarget as HTMLElement;
+              selectedModalGate = el.dataset.gate || 'H';
+              modalGateGrid.querySelectorAll('.modal-gate-select').forEach((x) => x.classList.remove('active-glow'));
+              el.classList.add('active-glow');
+              updateModalGateDetails(selectedModalGate);
+            });
+          });
+        }
+        updateModalGateDetails(selectedModalGate);
+        interactionModal.style.display = 'flex';
+      }
+
+      function updateModalGateDetails(gate: string) {
+        const g = gate.toUpperCase();
+        const isCnot = g === 'CNOT' || g === 'CX';
+        if (controlQubitGroup) controlQubitGroup.style.display = isCnot ? 'block' : 'none';
+        const names: Record<string, string> = {
+          H: 'Hadamard (H)', X: 'Pauli-X (X)', Z: 'Pauli-Z (Z)', CNOT: 'Controlled-NOT', CX: 'Controlled-NOT', M: 'Measurement (M)',
+        };
+        const descs: Record<string, string> = {
+          H: 'Puts a qubit into an equal superposition of |0⟩ and |1⟩.',
+          X: 'Bit flip: swaps |0⟩ and |1⟩.',
+          Z: 'Phase flip: negates |1⟩. No probability change on its own.',
+          CNOT: 'Flips the target when the control is |1⟩. It can create entanglement when the input state is suitable.',
+          CX: 'Flips the target when the control is |1⟩. It can create entanglement when the input state is suitable.',
+          M: 'Collapses the qubit onto |0⟩ or |1⟩ at random (Born rule).',
+        };
+        if (selectedGateName) selectedGateName.textContent = names[g] || `${g} gate`;
+        if (selectedGateCost) selectedGateCost.textContent = `${gateCost(g)} QE`;
+        if (selectedGateDesc) selectedGateDesc.textContent = descs[g] || 'Quantum operation.';
+      }
+
+      function closeInteractionModal() {
+        if (interactionModal) interactionModal.style.display = 'none';
+      }
+
+      function compactStateLabel(): string {
+        // Show every populated basis state for the game's one- and two-qubit sectors.
+        // Truncating to the two largest states made a valid four-state 25% distribution
+        // look like an invalid 50% distribution in the timeline.
+        const states = engine.stateInfo?.basis_states.filter((b) => b.probability > 0.0001) ?? [];
+        if (!states.length) return 'no populated states';
+        const shown = states.slice(0, 8);
+        const terms = shown.map((b) => `|${b.binary}⟩ ${Math.round(b.probability * 100)}%`);
+        const omitted = states.length - shown.length;
+        const total = states.reduce((sum, b) => sum + b.probability, 0);
+        return `${terms.join(' · ')}${omitted > 0 ? ` · +${omitted} more` : ''} (total ${Math.round(total * 100)}%)`;
+      }
+
+      function amplitudeSnapshot(): string {
+        const states = engine.stateInfo?.basis_states.filter((b) => b.probability > 0.0001) ?? [];
+        if (!states.length) return 'No populated basis states';
+        return states.slice(0, 8).map((b) => `${complexAmplitude(b.amplitude_real, b.amplitude_imag)} |${b.binary}⟩`).join('  +  ');
+      }
+
+      function timelineNote(gate: string, before: string, after: string): string {
+        if (gate === 'Z') return 'Z changes the phase of |1⟩ but leaves computational-basis probabilities unchanged. A later H can convert that phase difference into interference.';
+        if (gate === 'H' && quantumTimeline.length >= 1 && quantumTimeline[quantumTimeline.length - 1].label.startsWith('Z ')) {
+          const previous = quantumTimeline.length >= 2 ? quantumTimeline[quantumTimeline.length - 2] : null;
+          if (previous?.label.startsWith('H ') && previous.before.includes('|0⟩ 100%')) return 'This H–Z–H sequence maps |0⟩ to |1⟩: the Z gate changes relative phase, then H converts that phase difference into destructive interference for |0⟩ and constructive interference for |1⟩.';
+          return 'Hadamard mixes the amplitudes. The result depends on their current relative phases; this is not necessarily the complete H–Z–H identity.';
+        }
+        if (gate === 'M') return 'Measurement samples an outcome using the Born rule and removes incompatible components; repeating the measurement gives the same result unless a gate changes the state.';
+        if (gate === 'CNOT' || gate === 'CX') return 'CNOT flips the target only when the control is |1⟩. With a superposed control, this can create entanglement.';
+        return `The operation changed the state from ${before} to ${after}. Compare the before-and-after states and the measurement chances shown above.`;
+      }
+
+      function resetQuantumTimeline() {
+        quantumTimeline.length = 0;
+        const initial = engine.currentLevel.initialGates;
+        if (initial.length) {
+          const prepared = initial.map((g) => `${g.gate.toUpperCase()} q${g.target}`).join(', ');
+          lastQuantumAction = { title: 'SECTOR STARTING STATE', explanation: `This sector starts with ${prepared} already applied as circuit preparation. These gates are part of the starting circuit, not your operations; the timeline records only actions you perform.` };
+        } else {
+          lastQuantumAction = { title: 'READY TO EXPLORE', explanation: 'Apply a quantum gate or measurement to see how the state changes.' };
+        }
+      }
+
+      btnExecuteGate?.addEventListener('click', async () => {
+        const target = parseInt(selectTargetQubit?.value || '0', 10);
+        const control = parseInt(selectControlQubit?.value || '0', 10);
+        const g = selectedModalGate.toUpperCase();
+        const expected = expectedReactorOperation();
+        if (engine.currentLevel.id === 'level-08') {
+          if (!expected) {
+            const titleEl = document.getElementById('nextActionTitle');
+            const textEl = document.getElementById('nextActionText');
+            const hintEl = document.getElementById('nextActionHint');
+            if (titleEl) titleEl.textContent = 'Circuit complete';
+            if (textEl) textEl.textContent = 'All seven required operations are complete. Return to the exit without applying more gates.';
+            if (hintEl) hintEl.textContent = 'Extra operations can undo the final probability distribution.';
+            closeInteractionModal();
+            updateUI(engine);
+            return;
+          }
+          const controlMatches = expected.control === null ? !['CNOT', 'CX'].includes(g) : control === expected.control;
+          const stepIndex = engine.playerOperations.length;
+          const firstCnotMayTargetEitherQubit = stepIndex === 1 && (g === 'CNOT' || g === 'CX') && (target === 1 || target === 2) && control === 0;
+          if (g !== expected.gate || (target !== expected.target && !firstCnotMayTargetEitherQubit) || !controlMatches) {
+            const titleEl = document.getElementById('nextActionTitle');
+            const textEl = document.getElementById('nextActionText');
+            const hintEl = document.getElementById('nextActionHint');
+            if (titleEl) titleEl.textContent = `Next required operation: ${expected.gate}${expected.control !== null ? ` q${expected.control}→q${expected.target}` : ` q${expected.target}`}`;
+            if (textEl) textEl.textContent = `Apply ${expected.gate}${expected.control !== null ? ` with control q${expected.control} and target q${expected.target}` : ` to q${expected.target}`} before continuing.`;
+            if (hintEl) hintEl.textContent = 'The Reactor requires the gates in the displayed order. This operation was not applied.';
+            return;
+          }
+        }
+        closeInteractionModal();
+        const previousLength = engine.playerOperations.length;
+        const beforeState = compactStateLabel();
+        const beforeAmplitudes = amplitudeSnapshot();
+        if (g === 'M') await engine.performMeasurement(target);
+        else if (g === 'CNOT' || g === 'CX') await engine.applyGate('CNOT', target, control);
+        else await engine.applyGate(selectedModalGate, target);
+        if (engine.playerOperations.length > previousLength) {
+          const measured = g === 'M' ? engine.stateInfo?.qubit_probabilities[target]?.collapsed_state ?? undefined : undefined;
+          lastQuantumAction = explainGate(g, target, control, measured ?? undefined);
+          const afterState = compactStateLabel();
+          const afterAmplitudes = amplitudeSnapshot();
+          const label = g === 'CNOT' || g === 'CX' ? `CNOT q${control}→q${target}` : g === 'M' ? `Measure q${target}` : `${g} q${target}`;
+          quantumTimeline.push({ label, before: beforeState, after: afterState, beforeAmplitudes, afterAmplitudes, note: timelineNote(g, beforeState, afterState) });
+          if (quantumTimeline.length > 20) quantumTimeline.shift();
+          updateUI(engine);
+        }
+      });
+
+      btnCloseInteractModal?.addEventListener('click', closeInteractionModal);
+      btnCancelInteract?.addEventListener('click', closeInteractionModal);
+      btnOpenTerminalDirect?.addEventListener('click', () => {
+        if (engine.terminals.some((t) => t.unlocked)) openInteractionModal();
+        else showToast('Reach the checkpoint first.', 'warning');
+      });
+
+      btnScrollToCircuit?.addEventListener('click', () => {
+        quantumControlsPanel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      // The board intentionally captures pointer gestures for maze movement. Keep
+      // mouse-wheel scrolling available while the pointer is over the board so the
+      // player does not have to drag the browser's scrollbar to reach the circuit.
+      boardArea?.addEventListener('wheel', (event) => {
+        if (Math.abs(event.deltaY) < 1) return;
+        window.scrollBy({ top: event.deltaY, behavior: 'auto' });
+        event.preventDefault();
+      }, { passive: false });
+
+      btnPause?.addEventListener('click', () => {
+        engine.pauseGame();
+        if (pauseMenuModal) pauseMenuModal.style.display = 'flex';
+      });
+      btnResume?.addEventListener('click', () => {
+        if (pauseMenuModal) pauseMenuModal.style.display = 'none';
+        engine.resumeGame();
+      });
+      btnRestartLevel?.addEventListener('click', () => {
+        if (pauseMenuModal) pauseMenuModal.style.display = 'none';
+        resetQuantumTimeline();
+        engine.restartLevel();
+      });
+      btnRetryLevel?.addEventListener('click', () => {
+        if (failureModal) failureModal.style.display = 'none';
+        resetQuantumTimeline();
+        engine.restartLevel();
+      });
+      btnReplayLevel?.addEventListener('click', () => {
+        if (victoryModal) victoryModal.style.display = 'none';
+        resetQuantumTimeline();
+        engine.restartLevel();
+      });
+      btnNextLevel?.addEventListener('click', () => {
+        if (victoryModal) victoryModal.style.display = 'none';
+        const currentIndex = LEVELS.findIndex((l) => l.id === engine.currentLevel.id);
+        const next = currentIndex >= 0 ? LEVELS[currentIndex + 1] : undefined;
+        window.location.href = next ? `/game?level=${next.id}` : '/levels';
+      });
+
+      btnCloseDebug?.addEventListener('click', () => { if (debugPanel) debugPanel.style.display = 'none'; });
+      btnDebugAddEnergy?.addEventListener('click', () => { engine.energy += 50; showToast('Debug: +50 energy', 'info'); updateUI(engine); });
+      btnDebugUnlockExit?.addEventListener('click', () => { engine.exitUnlocked = true; showToast('Debug: exit forced open', 'success'); updateUI(engine); });
+
+      function toggleHelp(force?: boolean) {
+        if (!helpOverlay) return;
+        const show = force !== undefined ? force : helpOverlay.style.display === 'none';
+        helpOverlay.style.display = show ? 'flex' : 'none';
+        if (show) {
+          if (helpObjective) helpObjective.textContent = engine.currentLevel.briefing;
+          if (helpConcept) helpConcept.textContent = engine.currentLevel.quantumConcept;
+          if (helpHint) helpHint.textContent = 'Hints are optional. Use the “Need a hint?” button in the Quick Guide to reveal clues one at a time.';
+        }
+      }
+      btnRevealHint?.addEventListener('click', () => {
+        const hints = progressiveHints[engine.currentLevel.id] || ['Inspect the circuit timeline and compare the state before and after each gate.'];
+        if (revealedHintCount >= hints.length) revealedHintCount = 0;
+        else revealedHintCount += 1;
+        renderOptionalHint();
+      });
+      btnHelp?.addEventListener('click', () => toggleHelp());
+      btnCloseHelp?.addEventListener('click', () => toggleHelp(false));
+
+      // ---- Input: shared helpers ----
+      type Dir = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
+      const shown = (el: HTMLElement | null) => !!el && el.style.display === 'flex';
+      const overlayOpen = () =>
+        [interactionModal, helpOverlay, pauseMenuModal, victoryModal, failureModal].some(shown);
+
+      function tryMove(dir: Dir) {
+        if (engine.status !== 'PLAYING' || overlayOpen()) return;
+        engine.movePlayer(dir);
+      }
+
+      function openTerminal() {
+        if (engine.status !== 'PLAYING' || overlayOpen()) return;
+        if (engine.terminals.some((t) => t.unlocked)) openInteractionModal();
+        else showToast('Reach the checkpoint to unlock the terminal.', 'warning');
+      }
+
+      // ---- Fullscreen (hidden where the host frame doesn't allow it) ----
+      const doc = document as any;
+      const canFullscreen = !!(document.fullscreenEnabled || doc.webkitFullscreenEnabled);
+      if (btnFullscreen) btnFullscreen.hidden = !canFullscreen;
+      function toggleFullscreen() {
+        if (!canFullscreen) return;
+        const active = document.fullscreenElement || doc.webkitFullscreenElement;
+        if (active) (document.exitFullscreen || doc.webkitExitFullscreen)?.call(document);
+        else {
+          const el = document.documentElement as any;
+          (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
+        }
+      }
+      btnFullscreen?.addEventListener('click', toggleFullscreen);
+
+      // ---- Keyboard ----
+      const KEY_DIRS: Record<string, Dir> = {
+        w: 'UP', arrowup: 'UP', s: 'DOWN', arrowdown: 'DOWN',
+        a: 'LEFT', arrowleft: 'LEFT', d: 'RIGHT', arrowright: 'RIGHT',
+      };
+      window.addEventListener('keydown', (e) => {
+        // Let form controls in the terminal dialog handle their own keys.
+        const tag = (e.target as HTMLElement)?.tagName;
+        if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') {
+          if (e.key === 'Escape') closeInteractionModal();
+          return;
+        }
+        const key = e.key.toLowerCase();
+
+        if (key === 'escape') {
+          if (shown(interactionModal)) return closeInteractionModal();
+          if (shown(helpOverlay)) return toggleHelp(false);
+          if (shown(victoryModal) || shown(failureModal)) return;
+          if (shown(pauseMenuModal)) {
+            pauseMenuModal!.style.display = 'none';
+            engine.resumeGame();
+          } else {
+            engine.pauseGame();
+            if (pauseMenuModal) pauseMenuModal.style.display = 'flex';
+          }
+          return;
+        }
+        if (key === '`' || key === '~') {
+          if (debugPanel) debugPanel.style.display = debugPanel.style.display === 'none' ? 'block' : 'none';
+          return;
+        }
+        if (key === 'h') return toggleHelp();
+        if (key === 'f') return toggleFullscreen();
+
+        const dir = KEY_DIRS[key];
+        if (dir) {
+          e.preventDefault(); // keep arrow keys from scrolling a host page (e.g. itch.io)
+          tryMove(dir);
+        } else if (key === 'e' || key === ' ') {
+          e.preventDefault();
+          openTerminal();
+        }
+      });
+
+      // ---- Mouse / touch on the board: swipe, or tap a square to step toward it ----
+      let press: { x: number; y: number; id: number } | null = null;
+      boardArea?.addEventListener('pointerdown', (e) => {
+        if (e.target !== canvas) return; // ignore taps on the toast / rotate hint
+        press = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        try { boardArea.setPointerCapture(e.pointerId); } catch {}
+      });
+      boardArea?.addEventListener('pointercancel', () => (press = null));
+      boardArea?.addEventListener('pointerup', (e) => {
+        if (!press || press.id !== e.pointerId) return;
+        const dx = e.clientX - press.x;
+        const dy = e.clientY - press.y;
+        press = null;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) > 24) {
+          tryMove(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'RIGHT' : 'LEFT') : dy > 0 ? 'DOWN' : 'UP');
+          return;
+        }
+        const cell = renderer.cellAt(e.clientX, e.clientY);
+        if (!cell) return;
+        const dr = cell.r - engine.player.r;
+        const dc = cell.c - engine.player.c;
+        if (dr === 0 && dc === 0) return;
+        tryMove(Math.abs(dc) >= Math.abs(dr) ? (dc > 0 ? 'RIGHT' : 'LEFT') : dr > 0 ? 'DOWN' : 'UP');
+      });
+
+      // ---- On-screen D-pad: hold a direction to keep walking ----
+      let repeatTimer: number | null = null;
+      const stopRepeat = () => {
+        if (repeatTimer !== null) clearTimeout(repeatTimer);
+        repeatTimer = null;
+      };
+      document.querySelectorAll<HTMLElement>('.dpad-btn[data-dir]').forEach((btn) => {
+        const dir = btn.dataset.dir as Dir;
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          try { btn.setPointerCapture(e.pointerId); } catch {}
+          stopRepeat();
+          tryMove(dir);
+          const again = (delay: number) => {
+            repeatTimer = window.setTimeout(() => {
+              tryMove(dir);
+              again(140);
+            }, delay);
+          };
+          again(280);
+        });
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => btn.addEventListener(ev, stopRepeat));
+        btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      });
+      dpadAction?.addEventListener('click', openTerminal);
+
+      // A touch on a device that didn't report a coarse pointer still gets the D-pad.
+      window.addEventListener(
+        'touchstart',
+        () => {
+          if (!isTouch()) {
+            document.documentElement.classList.add('touch');
+            updateUI(engine);
+          }
+        },
+        { once: true, passive: true }
+      );
+
+      // ---- Portrait hint for wide mazes on phones ----
+      try {
+        if (sessionStorage.getItem('qm_rotate_dismissed')) rotateHint?.remove();
+      } catch (e) {}
+      rotateHint?.addEventListener('click', () => {
+        rotateHint.remove();
+        try { sessionStorage.setItem('qm_rotate_dismissed', '1'); } catch (e) {}
+      });
+
+      // Render loop
+      const start = performance.now();
+      function loop(now: number) {
+        renderer.render(
+          engine.currentLevel.rows,
+          engine.currentLevel.cols,
+          engine.walls,
+          engine.player,
+          engine.checkpoints,
+          engine.terminals,
+          engine.doors,
+          engine.quantumObjects,
+          engine.energyCells,
+          engine.currentLevel.exitPosition,
+          engine.exitUnlocked,
+          engine.exitProbability,
+          engine.stateInfo,
+          (now - start) / 1000
+        );
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+
+      await engine.startLevel(levelId);
+      quantumTimeline.length = 0;
+      if (engine.currentLevel.initialGates.length > 0) {
+        const prepared = engine.currentLevel.initialGates.map((g) => `${g.gate.toUpperCase()} q${g.target}`).join(', ');
+        lastQuantumAction = {
+          title: 'SECTOR STARTING STATE',
+          explanation: `This sector starts with ${prepared} already applied as circuit preparation. These gates are part of the starting circuit, not your operations; the timeline records only actions you perform.`,
+        };
+      }
+      buildGateRow();
+      updateUI(engine);
+
+      // Exposed for the in-browser debug console (backtick panel) and tests.
+      (window as any).qmEngine = engine;
+      (window as any).qmRenderer = renderer;
+    });
+  </script>
+</body>
+</html>

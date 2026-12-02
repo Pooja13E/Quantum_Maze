@@ -1,0 +1,228 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Outfit:wght@400;600;700;800;900&display=swap');
+
+:root {
+  /* Warm, medium-contrast palette shared by every page. */
+  --bg-primary: #E9DFD2;
+  --bg-secondary: #DED0C0;
+  --bg-tertiary: #E9DCCB;
+  --bg-card: #F7EFE5;
+  --bg-card-hover: #EFE2D3;
+  --border-subtle: #CBB9A6;
+  --border-active: #B66F52;
+  --border-glow: 0 0 0 3px rgba(182, 111, 82, .18);
+  --quantum-cyan: #527E79;
+  --quantum-cyan-glow: rgba(82, 126, 121, .12);
+  --quantum-emerald: #4F7865;
+  --quantum-emerald-glow: rgba(79, 120, 101, .12);
+  --quantum-purple: #82709A;
+  --quantum-magenta: #A96F78;
+  --quantum-amber: #98642E;
+  --quantum-crimson: #A84F48;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Outfit', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --glass-blur: blur(8px);
+  --glass-shadow: 0 8px 24px rgba(83, 59, 39, .12);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  min-height: 100vh;
+  background-color: var(--bg-primary);
+  color: #e2e8f0;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Background Subtle Laboratory Grid */
+body {
+  background-image: 
+    radial-gradient(circle at 50% 0%, rgba(82, 126, 121, 0.04) 0%, transparent 60%),
+    radial-gradient(circle at 100% 100%, rgba(130, 112, 154, 0.04) 0%, transparent 50%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+}
+
+/* Headings */
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+}
+
+/* Glassmorphism Cards */
+.glass-panel {
+  background: var(--bg-card);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  box-shadow: var(--glass-shadow);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.glass-panel:hover {
+  border-color: rgba(82, 126, 121, 0.2);
+}
+
+.glass-panel.active-glow {
+  border-color: var(--quantum-cyan);
+  box-shadow: var(--border-glow);
+}
+
+/* Buttons */
+.btn-quantum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: linear-gradient(135deg, rgba(82, 126, 121, 0.15), rgba(130, 112, 154, 0.15));
+  border: 1px solid var(--quantum-cyan);
+  border-radius: 8px;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 0 12px rgba(82, 126, 121, 0.2);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.btn-quantum:hover {
+  background: linear-gradient(135deg, rgba(82, 126, 121, 0.3), rgba(130, 112, 154, 0.3));
+  box-shadow: 0 0 20px rgba(82, 126, 121, 0.4);
+  transform: translateY(-1px);
+}
+
+.btn-quantum:active {
+  transform: translateY(0);
+}
+
+.btn-quantum-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  background: rgba(19, 26, 36, 0.8);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  color: #94a3b8;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-quantum-secondary:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #f1f5f9;
+  background: rgba(30, 41, 59, 0.9);
+}
+
+/* Badges */
+/* Inline SVG icons (replace emoji/dingbat glyphs) */
+.ico {
+  display: inline-block;
+  flex: none;
+  vertical-align: -0.125em;
+}
+
+.quantum-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border: 1px solid currentColor;
+}
+
+.badge-cyan {
+  color: var(--quantum-cyan);
+  background: rgba(82, 126, 121, 0.1);
+  border-color: rgba(82, 126, 121, 0.3);
+}
+
+.badge-emerald {
+  color: var(--quantum-emerald);
+  background: rgba(79, 120, 101, 0.1);
+  border-color: rgba(79, 120, 101, 0.3);
+}
+
+.badge-amber {
+  color: var(--quantum-amber);
+  background: rgba(255, 183, 3, 0.1);
+  border-color: rgba(255, 183, 3, 0.3);
+}
+
+.badge-crimson {
+  color: var(--quantum-crimson);
+  background: rgba(255, 51, 102, 0.1);
+  border-color: rgba(255, 51, 102, 0.3);
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-primary);
+}
+::-webkit-scrollbar-thumb {
+  background: #B29A84;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #927A65;
+}
+
+
+/* Shared warm-theme overrides for legacy page components. */
+html, body { background-color: var(--bg-primary); color: #352F2A; }
+body {
+  background-image: radial-gradient(circle at 12% 0%, rgba(135,166,154,.22), transparent 38%),
+    radial-gradient(circle at 92% 95%, rgba(182,111,82,.12), transparent 34%),
+    linear-gradient(to right, rgba(105,82,61,.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(105,82,61,.035) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+}
+h1, h2, h3, h4, h5, h6 { color: #352F2A; }
+.glass-panel { background: #F7EFE5; border-color: #CBB9A6; box-shadow: 0 8px 24px rgba(83,59,39,.12); }
+.glass-panel:hover { border-color: #B29A84; }
+.glass-panel.active-glow { border-color: #B66F52; box-shadow: 0 0 0 3px rgba(182,111,82,.18); }
+.btn-quantum { background: #B66F52; color: #fffaf4; border-color: #9D5B43; box-shadow: 0 3px 8px rgba(111,65,45,.16); font-family: var(--font-sans); letter-spacing: .02em; }
+.btn-quantum:hover { background: #A65F45; box-shadow: 0 5px 12px rgba(111,65,45,.2); }
+.btn-quantum-secondary { background: #F7EFE5; color: #352F2A; border-color: #CBB9A6; }
+.btn-quantum-secondary:hover { background: #EFE2D3; border-color: #B66F52; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid rgba(82,126,121,.75); outline-offset: 3px; }
+input, select, textarea { background: #F7EFE5; color: #352F2A; border-color: #B29A84; }
+input::placeholder, textarea::placeholder { color: #76695E; }
+.badge-cyan { color: #426E6B; background: rgba(82,126,121,.12); border-color: #9BB9AE; }
+.badge-emerald { color: #416B59; background: rgba(79,120,101,.12); border-color: #A2BFA9; }
+.badge-amber { color: #8B5B2A; background: rgba(152,100,46,.1); border-color: #D2B48A; }
+.badge-crimson { color: #934943; background: rgba(168,79,72,.1); border-color: #D5A49B; }
+::-webkit-scrollbar-track { background: #E9DFD2; }
+::-webkit-scrollbar-thumb { background: #B29A84; }
+::-webkit-scrollbar-thumb:hover { background: #927A65; }

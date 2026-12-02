@@ -1,0 +1,242 @@
+---
+interface Props {
+  activePage?: 'home' | 'game' | 'levels' | 'lab' | 'tutorial' | 'leaderboard' | 'settings';
+}
+const { activePage = 'home' } = Astro.props;
+import '../styles/themes.css';
+---
+
+<script is:inline>
+  try {
+    var t = localStorage.getItem('qm_theme');
+    if (t) document.documentElement.dataset.theme = t;
+  } catch (e) {}
+</script>
+
+
+<header class="main-navbar">
+  <div class="nav-brand">
+    <a href="/" class="brand-link">
+      <div class="brand-logo">
+        <span class="logo-core">Ψ</span>
+      </div>
+      <div class="brand-text">
+        <span class="brand-title">QUANTUM MAZE</span>
+        <span class="brand-sub">REALITY IS A STATE</span>
+      </div>
+    </a>
+  </div>
+
+  <nav class="nav-links">
+    <a href="/levels" class={`nav-item ${activePage === 'levels' || activePage === 'game' ? 'active' : ''}`}>
+      Levels
+    </a>
+    <a href="/lab" class={`nav-item ${activePage === 'lab' ? 'active' : ''}`}>
+      Quantum Lab
+    </a>
+    <a href="/tutorial" class={`nav-item ${activePage === 'tutorial' ? 'active' : ''}`}>
+      Guide
+    </a>
+    <a href="/leaderboard" class={`nav-item ${activePage === 'leaderboard' ? 'active' : ''}`}>
+      Records
+    </a>
+    <a href="/settings" class={`nav-item ${activePage === 'settings' ? 'active' : ''}`}>
+      Settings
+    </a>
+  </nav>
+
+  <div class="nav-theme" role="group" aria-label="Theme">
+    <button class="nav-theme-swatch" data-theme-btn="superposition" title="Superposition" style="background:#8b82c8"></button>
+    <button class="nav-theme-swatch" data-theme-btn="entangled" title="Entangled" style="background:#589b96"></button>
+    <button class="nav-theme-swatch" data-theme-btn="collapse" title="Collapse" style="background:#c98291"></button>
+    <button class="nav-theme-swatch" data-theme-btn="phase" title="Phase" style="background:#bf9a5b"></button>
+    <button class="nav-theme-swatch" data-theme-btn="ground" title="Ground State" style="background:#7e9bbd"></button>
+  </div>
+</header>
+
+<script is:inline>
+  (function () {
+    var THEMES = ['superposition', 'entangled', 'collapse', 'phase', 'ground'];
+    function set(name) {
+      if (THEMES.indexOf(name) < 0) name = 'superposition';
+      document.documentElement.dataset.theme = name;
+      try { localStorage.setItem('qm_theme', name); } catch (e) {}
+      document.querySelectorAll('[data-theme-btn]').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.themeBtn === name);
+      });
+    }
+    document.querySelectorAll('.nav-theme [data-theme-btn]').forEach(function (b) {
+      b.addEventListener('click', function () { set(b.dataset.themeBtn); });
+    });
+    var cur = document.documentElement.dataset.theme;
+    try { cur = cur || localStorage.getItem('qm_theme'); } catch (e) {}
+    set(cur || 'superposition');
+  })();
+</script>
+
+<style>
+  .main-navbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 24px;
+    background: color-mix(in srgb, var(--panel) 94%, transparent);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border-subtle);
+    z-index: 50;
+  }
+
+  .nav-brand {
+    display: flex;
+    align-items: center;
+  }
+
+  .brand-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-decoration: none;
+  }
+
+  .brand-logo {
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--accent-2) 35%, white), color-mix(in srgb, var(--accent) 22%, white));
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    box-shadow: 0 3px 8px rgba(61, 72, 106, 0.08);
+  }
+
+  .logo-core {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--quantum-cyan);
+    text-shadow: none;
+  }
+
+  .brand-text {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .brand-title {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--text);
+  }
+
+  .brand-sub {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    color: var(--quantum-cyan);
+    text-transform: uppercase;
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .nav-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--muted);
+    text-decoration: none;
+    transition: all 0.2s ease;
+  }
+
+  .nav-item:hover {
+    color: var(--text);
+    background: var(--panel-2);
+  }
+
+  .nav-item.active {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, white);
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, white);
+    box-shadow: none;
+  }
+
+  .nav-theme {
+    display: flex;
+    gap: 6px;
+    padding: 5px 8px;
+    background: var(--panel);
+    border: 2px solid var(--border);
+    border-radius: 6px;
+  }
+  .nav-theme-swatch {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 2px solid var(--border);
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .nav-theme-swatch:hover { border-color: var(--text); }
+  .nav-theme-swatch.active { border-color: var(--text); box-shadow: 0 0 0 2px var(--text); }
+
+  .nav-engine-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    background: var(--panel-2);
+    border: 1px solid color-mix(in srgb, var(--ok) 35%, white);
+    border-radius: 9999px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--quantum-emerald);
+  }
+
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--quantum-emerald);
+    box-shadow: none;
+  }
+
+  @media (max-width: 860px) {
+    .brand-sub, .nav-engine-status {
+      display: none;
+    }
+    /* Links move to their own row and scroll sideways instead of overflowing. */
+    .main-navbar {
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      padding: 8px 12px;
+    }
+    .nav-links {
+      order: 3;
+      flex: 1 1 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+      gap: 4px;
+    }
+    .nav-links::-webkit-scrollbar { display: none; }
+    .nav-item {
+      flex: 0 0 auto;
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+  }
+  @media (max-width: 380px) {
+    .brand-title { font-size: 14px; }
+    .nav-theme { gap: 4px; padding: 4px 6px; }
+    .nav-theme-swatch { width: 16px; height: 16px; }
+  }
+</style>
